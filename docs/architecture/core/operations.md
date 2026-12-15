@@ -81,6 +81,18 @@ Windows 服务控制管理器拒绝修改 MSIX 包服务的启动类型时，Arg
 
 Argus 所在的会话用 `ExitWindowsEx` 结束，并排在最后；其他会话用 `WTSLogoffSession` 结束。
 
+`connect`、`disconnect` 与 `send_message` 作用于一个会话，与任务管理器**用户**页的同名操作对应，均在标准权限下以 Argus 自身的权利调用，不经特权服务：
+
+- `connect(session, password)` 调用 `WTSConnectSessionW`，把另一个会话（不论是否已断开连接）接到 Argus 所在会话的显示器上（目标为 `LOGONID_CURRENT`），不等待完成。
+  - 密码不能传空指针：调用进程自己账户的会话传空串即可，其他账户的会话由界面先弹出密码对话框（`dialogs/connect.rs`）。
+  - 密码错误时系统返回 `ERROR_LOGON_FAILURE`，对话框保留原因供重试。
+- `disconnect(session)` 调用 `WTSDisconnectSession`，不等待完成；其他账户的会话需要管理员权限。
+- `send_message(session, title, message, cancellable, timeout)` 调用 `WTSSendMessageW`，在该会话弹出消息框并等待回应（`bWait` 为真），最长 `MESSAGE_WAIT`（60 秒）。
+  - 字符串长度按字节计、不含终止符；`cancellable` 决定样式为 `MB_OKCANCEL` 还是 `MB_OK`。
+  - 回应以 `MessageAnswer`（`ok`、`cancel`、`none`）返回，`IDTIMEOUT` 计为 `none`。该调用在工作线程上执行，界面不等待。
+
+三个函数把 `ERROR_ACCESS_DENIED` 归为 `AccessDenied`、`ERROR_NO_SUCH_LOGON_SESSION` 归为 `NotFound`，其余错误码原样返回；连接与断开后采样立即刷新会话列表。这些调用与 `sign_out` 一样作用于真实会话，单元测试只覆盖它们用到的纯函数。
+
 ## 文件占用
 
 `filelock.rs` 以当前账户的权限，通过 Restart Manager 查找打开文件或加载 DLL 的进程。整批查询被拒时二分重试，隔离无法检查的文件。
