@@ -1273,7 +1273,9 @@ impl Desktop {
     }
 }
 
-fn checkbox_box(checked: bool, p: theme::Palette) -> Div {
+/// A check box as the run dialog's options and the message dialog's choice
+/// show it: 17 px, accent when checked with a check in the accent's ink.
+pub(super) fn checkbox_box(checked: bool, p: theme::Palette) -> Div {
     div()
         .size(px(17.))
         .flex_shrink_0()

@@ -30,7 +30,7 @@
   },
   "userGroups": {
     "title": "Group processes by user",
-    "desc": "Automatic mode groups only while more than one user is signed in, including disconnected sessions.",
+    "desc": "Automatic mode groups only while more than one session is signed in, each of a user's sessions as its own group, disconnected ones included.",
     "auto": "Automatic",
     "on": "Always group",
     "off": "Never group"

@@ -67,18 +67,16 @@ pub(super) struct Group {
 
 /// The groups of `rows`, in order.
 pub(super) fn groups(rows: &[Row]) -> Vec<Group> {
-    let mut users = 0;
     let headings: Vec<(usize, bool, Tone)> = rows
         .iter()
         .enumerate()
         .filter_map(|(index, row)| {
             let section = row.section?;
+            // A user's groups take the account's colour, so that the groups
+            // of one account's sessions share it.
             let tone = match row.user {
                 Some(user) if user.system => Tone::System,
-                Some(_) => {
-                    users += 1;
-                    Tone::User(users - 1)
-                }
+                Some(user) => Tone::User(user.tone),
                 None => match section {
                     "apps" => Tone::Apps,
                     "windows" => Tone::Windows,
@@ -698,11 +696,13 @@ mod tests {
             system: false,
             current: true,
             disconnected: false,
+            tone: 0,
         };
         let system = UserHeading {
             system: true,
             current: false,
             disconnected: false,
+            tone: 0,
         };
         let rows = vec![
             heading("user", Some(human)),
@@ -756,12 +756,52 @@ mod tests {
     fn a_list_without_headings_has_no_groups() {
         assert!(groups(&[process(), process()]).is_empty());
     }
+
+    #[test]
+    fn the_groups_of_one_accounts_sessions_share_its_colour() {
+        // Ada's console and remote sessions, then Grace's session.
+        let ada = |current, disconnected| UserHeading {
+            system: false,
+            current,
+            disconnected,
+            tone: 0,
+        };
+        let grace = UserHeading {
+            system: false,
+            current: false,
+            disconnected: false,
+            tone: 1,
+        };
+        let rows = vec![
+            heading("user", Some(ada(true, false))),
+            process(),
+            heading("user", Some(ada(false, true))),
+            process(),
+            heading("user", Some(grace)),
+            process(),
+        ];
+        let listed = groups(&rows);
+        let tones: Vec<Tone> = listed
+            .iter()
+            .filter(|group| !group.category)
+            .map(|group| group.tone)
+            .collect();
+        assert_eq!(tones, [Tone::User(0), Tone::User(0), Tone::User(1)]);
+        // Each group ends at the next session's heading.
+        let ends: Vec<usize> = listed
+            .iter()
+            .filter(|group| !group.category)
+            .map(|group| group.end)
+            .collect();
+        assert_eq!(ends, [2, 4, 6]);
+    }
     #[test]
     fn the_name_keeps_below_the_headings_at_the_top_without_jumping() {
         let human = UserHeading {
             system: false,
             current: true,
             disconnected: false,
+            tone: 0,
         };
         // Three categories of three processes each.
         let mut rows = Vec::new();

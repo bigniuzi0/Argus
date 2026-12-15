@@ -41,9 +41,11 @@ impl Desktop {
         }
     }
 
-    /// What a user's heading offers below folding, as the Users page of Task
-    /// Manager does: Control Panel's User Accounts, and signing the user out
-    /// (asked about first). Nothing for the system's group.
+    /// What a session's heading offers below folding, as the Users page of
+    /// Task Manager does: connecting a session that is signed in with no
+    /// display or client attached, disconnecting one that has either,
+    /// signing its user out (asked about first), sending it a message, and
+    /// Control Panel's User Accounts. Nothing for the system's group.
     pub(in crate::frontend) fn user_menu(&self, row: &Row) -> Vec<MenuItem> {
         let Some(heading) = row.user.filter(|heading| !heading.system) else {
             return Vec::new();
@@ -52,28 +54,91 @@ impl Desktop {
             return Vec::new();
         };
         let sessions = users.sessions_of(row.key.strip_prefix("u:").unwrap_or(&row.key));
-        // The account behind the group: all of its sessions name it.
+        // The session behind the group names its account.
         let Some(snapshot) = self.snapshot.as_ref() else {
             return Vec::new();
         };
-        let Some(account) = snapshot
+        let Some(session) = snapshot
             .sessions
             .iter()
             .find(|session| sessions.contains(&session.id))
         else {
             return Vec::new();
         };
-        // Windows lets a user end their own session; another user's takes
+        // Windows lets a user act on their own sessions, the interface's and
+        // the other ones of their account; another account's session takes
         // administrator rights, which only an elevated Argus has.
-        let allowed = heading.current || self.held.info.elevated;
+        let own = snapshot.sessions.iter().find(|session| session.current);
+        let same_account = own.is_some_and(|own| own.same_account(session));
+        let allowed = heading.current || same_account || self.held.info.elevated;
+        // A danger entry keeps its colour when disabled: left plain when
+        // unavailable, beside the reason.
+        let needs_admin = label("processes.user.needsAdmin");
+        // The session manager takes no password for the caller's own
+        // account; another account's session asks for it first, as Task
+        // Manager does (`connect.rs`).
+        let connect_to = if same_account {
+            FrontendAction::Invoke(crate::app_command::UiCommand::ConnectSession {
+                session: session.id,
+                name: row.title.clone(),
+            })
+        } else {
+            FrontendAction::Dialog(
+                "connect".into(),
+                json!({
+                    "name": row.title,
+                    "session": session.id,
+                    "user": session.user,
+                }),
+            )
+        };
+        let connect = MenuItem::new(label("processes.user.connect.action"), connect_to)
+            .icon("ConnectIcon")
+            .disabled(!allowed || !heading.connectable());
+        let connect = if allowed {
+            connect
+        } else {
+            connect.detail(needs_admin.clone())
+        };
+        let disconnect = MenuItem::new(
+            label("processes.user.disconnect.action"),
+            FrontendAction::Invoke(crate::app_command::UiCommand::DisconnectSession {
+                session: session.id,
+                name: row.title.clone(),
+            }),
+        )
+        .icon("DisconnectIcon")
+        .disabled(!allowed || !heading.disconnectable());
+        let disconnect = if allowed {
+            disconnect
+        } else {
+            disconnect.detail(needs_admin.clone())
+        };
+        let message = MenuItem::new(
+            label("processes.user.message.action"),
+            FrontendAction::Dialog(
+                "sendMessage".into(),
+                json!({
+                    "name": row.title,
+                    "session": session.id,
+                }),
+            ),
+        )
+        .icon("ChatIcon")
+        .disabled(!allowed);
+        let message = if allowed {
+            message
+        } else {
+            message.detail(needs_admin)
+        };
         let mut sign_out = MenuItem::new(
             label("processes.user.signOut.action"),
             FrontendAction::Dialog(
                 "signOut".into(),
                 json!({
                     "name": row.title,
-                    "user": account.user,
-                    "domain": account.domain,
+                    "user": session.user,
+                    "domain": session.domain,
                     "sessions": sessions,
                     "current": heading.current,
                 }),
@@ -81,21 +146,22 @@ impl Desktop {
         )
         .icon("SignOutIcon")
         .disabled(!allowed);
-        // A danger entry keeps its colour when disabled: left plain here, so
-        // that it reads as unavailable beside the reason.
         sign_out = if allowed {
             sign_out.danger()
         } else {
             sign_out.detail(label("processes.user.signOut.needsAdmin"))
         };
         vec![
+            connect,
+            disconnect,
+            sign_out,
+            message,
             MenuItem::separator(),
             MenuItem::new(
                 label("processes.user.manage"),
                 FrontendAction::Invoke(crate::app_command::UiCommand::OpenUserAccounts),
             )
             .icon("AccountsIcon"),
-            sign_out,
         ]
     }
 
@@ -146,21 +212,56 @@ impl Desktop {
     ) {
         self.overlay.busy.remove("signOut");
         let name = self.overlay.sign_out_name.take().unwrap_or_default();
-        match failure {
-            None => self.notify_toast_for(
-                ToastKind::Success,
-                tr!("processes.user.signOut.done", name = name),
-                2500,
+        self.session_action_notice("processes.user.signOut", &name, failure);
+    }
+
+    /// What the user of a session answered to the message sent to it, by the
+    /// answer's name: the notice says which.
+    pub(in crate::frontend) fn session_messaged(&mut self, name: &str, answer: &str) {
+        let text = match argus_core::sessions::MessageAnswer::parse(answer) {
+            answer @ (argus_core::sessions::MessageAnswer::Ok
+            | argus_core::sessions::MessageAnswer::Cancel) => argus_core::tr!(
+                "processes.user.message.answered",
+                name = name,
+                response = label(&format!("processes.user.answer.{}", answer.key()))
             ),
+            argus_core::sessions::MessageAnswer::None => {
+                argus_core::tr!("processes.user.message.timeout", name = name)
+            }
+        };
+        self.notify_toast(ToastKind::Info, text);
+    }
+
+    /// The answer to connecting or disconnecting a session, to a message
+    /// sent to one, or to signing a user out: a notice either way, worded by
+    /// the texts under `texts` (`done`, `denied`, `gone`, `failed`) and
+    /// naming the session. Signing the own session out ends Argus with it,
+    /// usually before it shows.
+    pub(in crate::frontend) fn session_action_notice(
+        &mut self,
+        texts: &str,
+        name: &str,
+        failure: Option<(&crate::app_command::HostActionError, &str)>,
+    ) {
+        let said = |text: &str, error: Option<&str>| {
+            let key = format!("{texts}.{text}");
+            match error {
+                None => argus_core::i18n::format(&key, &[("name", &name)]),
+                Some(error) => {
+                    argus_core::i18n::format(&key, &[("name", &name), ("error", &error)])
+                }
+            }
+        };
+        match failure {
+            None => {
+                let done = said("done", None);
+                self.notify_toast_for(ToastKind::Success, done, 2500);
+            }
             Some((error, message)) => {
                 let text = match error.kind() {
-                    "accessDenied" => tr!("processes.user.signOut.denied", name = name),
-                    "notFound" => tr!("processes.user.signOut.gone", name = name),
-                    _ => tr!(
-                        "processes.user.signOut.failed",
-                        name = name,
-                        error = message
-                    ),
+                    "accessDenied" => said("denied", None),
+                    "notFound" => said("gone", None),
+                    _ => said("failed", Some(message)),
                 };
                 self.notify_toast(ToastKind::Error, text);
             }

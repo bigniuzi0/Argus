@@ -163,6 +163,28 @@ impl Desktop {
                 self.notify_toast(ToastKind::Success, label("tasks.started"));
             }
             PendingCommand::Unit("sign_out_user") => self.signed_out(None),
+            // Connecting a session: the password dialog, if one asked, goes;
+            // then a notice. Disconnecting: a notice either way.
+            PendingCommand::Unit("connect_session") => {
+                self.connect_succeeded(window, cx);
+                self.session_action_notice(
+                    "processes.user.connect",
+                    meta.target_name.as_deref().unwrap_or(""),
+                    None,
+                );
+            }
+            PendingCommand::Unit("disconnect_session") => self.session_action_notice(
+                "processes.user.disconnect",
+                meta.target_name.as_deref().unwrap_or(""),
+                None,
+            ),
+            // The message was shown; the reply names what its user answered.
+            PendingCommand::Unit("send_session_message") => {
+                let AppReply::Text(answer) = reply else {
+                    return;
+                };
+                self.session_messaged(meta.target_name.as_deref().unwrap_or(""), answer);
+            }
             PendingCommand::CreateDump { pid, create_time } => {
                 if let AppReply::Text(path) = reply {
                     self.dump_finished(
@@ -302,6 +324,28 @@ impl Desktop {
                 self.notify_toast_for(ToastKind::Error, message, 8000);
             }
             PendingCommand::Unit("sign_out_user") => self.signed_out(Some((error, &message))),
+            PendingCommand::Unit(
+                "connect_session" | "disconnect_session" | "send_session_message",
+            ) => {
+                // A refused password shows in the dialog that asked for it.
+                if matches!(pending, PendingCommand::Unit("connect_session"))
+                    && self.connecting_in_dialog()
+                {
+                    self.connect_failed(error, &message, window, cx);
+                    window.refresh();
+                    return;
+                }
+                let texts = match pending {
+                    PendingCommand::Unit("connect_session") => "processes.user.connect",
+                    PendingCommand::Unit("disconnect_session") => "processes.user.disconnect",
+                    _ => "processes.user.message",
+                };
+                self.session_action_notice(
+                    texts,
+                    meta.target_name.as_deref().unwrap_or(""),
+                    Some((error, &message)),
+                );
+            }
             // The host's message is Windows's words alone: say what failed.
             PendingCommand::Unit("reveal_in_explorer") => {
                 self.notify_toast(

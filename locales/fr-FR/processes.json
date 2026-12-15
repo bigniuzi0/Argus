@@ -380,10 +380,49 @@
     "disconnected": "Déconnecté",
     "manage": "Gérer les comptes d’utilisateurs",
     "manageFailed": "Impossible d’ouvrir Comptes d’utilisateurs dans le Panneau de configuration.",
+    "needsAdmin": "Droits d’administrateur requis",
+    "connect": {
+      "title": "Se connecter à {name}",
+      "body": "Saisissez le mot de passe de {user} pour vous connecter à cette session.",
+      "passwordLabel": "Mot de passe",
+      "passwordPlaceholder": "Mot de passe du compte",
+      "action": "Connecter",
+      "done": "Session {name} connectée",
+      "denied": "Impossible de connecter {name} : accès refusé. Exécutez Argus en tant qu’administrateur, puis réessayez.",
+      "gone": "{name} n’a plus de session ouverte.",
+      "failed": "Impossible de connecter {name} : {error}"
+    },
+    "disconnect": {
+      "action": "Déconnecter",
+      "done": "Session {name} déconnectée",
+      "denied": "Impossible de déconnecter {name} : accès refusé. Exécutez Argus en tant qu’administrateur, puis réessayez.",
+      "gone": "{name} n’a plus de session ouverte.",
+      "failed": "Impossible de déconnecter {name} : {error}"
+    },
+    "message": {
+      "action": "Envoyer un message",
+      "to": "À : {name}",
+      "titleLabel": "Titre",
+      "titleValue": "Message d’Argus",
+      "bodyLabel": "Message",
+      "bodyPlaceholder": "Saisissez le message à envoyer",
+      "cancellable": "Autoriser le destinataire à annuler",
+      "send": "Envoyer",
+      "empty": "Le message ne peut pas être vide.",
+      "answered": "{name} a répondu : {response}",
+      "timeout": "{name} n’a pas répondu à temps.",
+      "denied": "Impossible d’envoyer un message à {name} : accès refusé. Exécutez Argus en tant qu’administrateur, puis réessayez.",
+      "gone": "{name} n’a plus de session ouverte.",
+      "failed": "Impossible d’envoyer un message à {name} : {error}"
+    },
+    "answer": {
+      "ok": "OK",
+      "cancel": "Annuler"
+    },
     "signOut": {
       "action": "Fermer la session",
       "title": "Fermer la session de {name} ?",
-      "body": "Tous les programmes de cet utilisateur seront fermés. Les données non enregistrées peuvent être perdues.",
+      "body": "Tous les programmes exécutés dans cette session seront fermés. Les données non enregistrées peuvent être perdues.",
       "bodyCurrent": "Tous les programmes du compte actuel seront fermés, y compris Argus. Les données non enregistrées peuvent être perdues.",
       "needsAdmin": "Droits d’administrateur requis",
       "done": "Session de {name} fermée",

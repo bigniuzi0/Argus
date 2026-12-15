@@ -377,10 +377,49 @@
     "disconnected": "Bağlantısı kesik",
     "manage": "Kullanıcı hesaplarını yönet",
     "manageFailed": "Denetim Masası'nda Kullanıcı Hesapları açılamadı.",
+    "needsAdmin": "Yönetici hakları gerekir",
+    "connect": {
+      "title": "{name} oturumuna bağlan",
+      "body": "Bu oturuma bağlanmak için {user} parolasını girin.",
+      "passwordLabel": "Parola",
+      "passwordPlaceholder": "Hesap parolası",
+      "action": "Bağlan",
+      "done": "{name} oturumuna bağlanıldı",
+      "denied": "{name} oturumuna bağlanılamadı: erişim reddedildi. Argus'u yönetici olarak çalıştırıp tekrar deneyin.",
+      "gone": "{name} artık oturum açmış değil.",
+      "failed": "{name} oturumuna bağlanılamadı: {error}"
+    },
+    "disconnect": {
+      "action": "Bağlantıyı kes",
+      "done": "{name} oturumunun bağlantısı kesildi",
+      "denied": "{name} oturumunun bağlantısı kesilemedi: erişim reddedildi. Argus'u yönetici olarak çalıştırıp tekrar deneyin.",
+      "gone": "{name} artık oturum açmış değil.",
+      "failed": "{name} oturumunun bağlantısı kesilemedi: {error}"
+    },
+    "message": {
+      "action": "İleti gönder",
+      "to": "Kime: {name}",
+      "titleLabel": "Başlık",
+      "titleValue": "Argus'tan ileti",
+      "bodyLabel": "İleti",
+      "bodyPlaceholder": "Gönderilecek iletiyi yazın",
+      "cancellable": "Alıcının iptal etmesine izin ver",
+      "send": "Gönder",
+      "empty": "İleti boş olamaz.",
+      "answered": "{name} yanıtı: {response}",
+      "timeout": "{name} zamanında yanıt vermedi.",
+      "denied": "{name} oturumuna ileti gönderilemedi: erişim reddedildi. Argus'u yönetici olarak çalıştırıp tekrar deneyin.",
+      "gone": "{name} artık oturum açmış değil.",
+      "failed": "{name} oturumuna ileti gönderilemedi: {error}"
+    },
+    "answer": {
+      "ok": "Tamam",
+      "cancel": "İptal"
+    },
     "signOut": {
       "action": "Oturumu kapat",
       "title": "{name} oturumu kapatılsın mı?",
-      "body": "Bu kullanıcının çalıştırdığı tüm programlar kapatılacak. Kaydedilmemiş veriler kaybolabilir.",
+      "body": "Bu oturumda çalışan tüm programlar kapatılacak. Kaydedilmemiş veriler kaybolabilir.",
       "bodyCurrent": "Geçerli hesapta çalışan Argus dahil tüm programlar kapatılacak. Kaydedilmemiş veriler kaybolabilir.",
       "needsAdmin": "Yönetici hakları gerekir",
       "done": "{name} oturumu kapatıldı",

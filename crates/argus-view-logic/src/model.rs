@@ -2138,7 +2138,8 @@ mod tests {
         for mode in UserGrouping::ALL {
             assert_eq!(UserGrouping::parse(&json!(mode.key())), mode);
         }
-        // Unsaved: only while several users are signed in.
+        // Unsaved: only while several sessions are signed in, one user's
+        // included.
         assert!(!UserGrouping::Auto.groups(0));
         assert!(!UserGrouping::Auto.groups(1));
         assert!(UserGrouping::Auto.groups(2));
@@ -2159,13 +2160,30 @@ mod tests {
         }];
         assert!(UserGroups::grouping(&one, UserGrouping::Auto).is_none());
         assert!(UserGroups::grouping(&one, UserGrouping::On).is_some());
+        // The same user on a second, remote session: grouped, each session
+        // on its own.
+        let twice = [
+            one[0].clone(),
+            LogonSession {
+                id: 6,
+                user: "alice".into(),
+                domain: "PC".into(),
+                current: false,
+                disconnected: true,
+            },
+        ];
+        let grouped = UserGroups::grouping(&twice, UserGrouping::Auto).unwrap();
+        assert_eq!(grouped.users(), 1);
+        assert_eq!(grouped.sessions(), 2);
+        assert_eq!(grouped.groups[0].id, "user:pc\\alice:1");
+        assert_eq!(grouped.groups[1].id, "user:pc\\alice:6");
         assert!(UserGroups::grouping(&two_users(), UserGrouping::Auto).is_some());
         assert!(UserGroups::grouping(&two_users(), UserGrouping::Off).is_none());
         assert!(UserGroups::grouping(&[], UserGrouping::On).is_none());
     }
 
     #[test]
-    fn sessions_of_one_user_are_one_group_and_one_signed_in_user() {
+    fn sessions_of_one_user_are_a_group_each_under_one_signed_in_user() {
         // The same account at the console and over a remote connection, the
         // name in another case; a session at the sign-in screen has no user.
         let sessions = [
@@ -2193,27 +2211,40 @@ mod tests {
         ];
         let users = UserGroups::new(&sessions);
         assert_eq!(users.users(), 1);
-        assert_eq!(users.groups.len(), 2);
-        assert_eq!(users.groups[0].id, "user:pc\\alice");
+        assert_eq!(users.sessions(), 2);
+        assert_eq!(users.groups.len(), 3);
+        assert_eq!(users.groups[0].id, "user:pc\\alice:1");
         assert_eq!(users.groups[0].name, "Alice");
-        // Connected in one of the sessions: not disconnected.
+        assert_eq!(users.groups[1].id, "user:pc\\alice:4");
+        // Each session's state is its own group's.
         assert_eq!(
             users.groups[0].heading,
             UserHeading {
                 system: false,
                 current: true,
-                disconnected: false
+                disconnected: false,
+                tone: 0
             }
         );
-        assert!(users.groups[1].heading.system);
-        assert!(!UserGrouping::Auto.groups(users.users()));
+        assert_eq!(
+            users.groups[1].heading,
+            UserHeading {
+                system: false,
+                current: false,
+                disconnected: true,
+                tone: 0
+            }
+        );
+        assert!(users.groups[2].heading.system);
+        // Two sessions of one user are grouped under the automatic choice.
+        assert!(UserGrouping::Auto.groups(users.sessions()));
         let session = |id: u32| ProcessRow {
             pid: 1,
             session_id: id,
             ..Default::default()
         };
-        assert_eq!(users.id_of(&session(1)), "user:pc\\alice");
-        assert_eq!(users.id_of(&session(4)), "user:pc\\alice");
+        assert_eq!(users.id_of(&session(1)), "user:pc\\alice:1");
+        assert_eq!(users.id_of(&session(4)), "user:pc\\alice:4");
         for other in [0, 3, 5] {
             assert_eq!(users.id_of(&session(other)), "system");
         }
@@ -2270,7 +2301,7 @@ mod tests {
     }
 
     #[test]
-    fn a_user_group_knows_the_sessions_its_user_is_signed_in_to() {
+    fn a_user_group_knows_its_session_and_its_account() {
         let sessions = [
             LogonSession {
                 id: 7,
@@ -2295,11 +2326,18 @@ mod tests {
             },
         ];
         let users = UserGroups::new(&sessions);
-        // One user in two sessions, apart from the same name in another domain.
-        assert_eq!(users.sessions_of("user:pc\\sam"), [7, 2]);
-        assert_eq!(users.sessions_of("user:corp\\sam"), [3]);
+        // One user in two sessions: two groups, each of its session, both
+        // of the same account; the same name in another domain is another.
+        assert_eq!(users.sessions_of("user:pc\\sam:2"), [2]);
+        assert_eq!(users.sessions_of("user:pc\\sam:7"), [7]);
+        assert_eq!(users.sessions_of("user:corp\\sam:3"), [3]);
+        assert_eq!(users.groups[0].account, "user:pc\\sam");
+        assert_eq!(users.groups[0].account, users.groups[2].account);
+        assert_ne!(users.groups[0].account, users.groups[1].account);
+        assert_eq!(users.users(), 2);
         assert!(users.sessions_of("system").is_empty());
-        assert!(users.sessions_of("user:pc\\zoe").is_empty());
+        assert!(users.sessions_of("user:pc\\zoe:1").is_empty());
+        assert!(users.sessions_of("user:pc\\sam").is_empty());
     }
 
     #[test]
@@ -2322,7 +2360,7 @@ mod tests {
                     .iter()
                     .map(|group| group.0.as_str())
                     .collect::<Vec<_>>(),
-                ["u:user:pc\\alice", "u:user:pc\\bob", "u:system"],
+                ["u:user:pc\\alice:1", "u:user:pc\\bob:2", "u:system"],
                 "{mode}"
             );
             // A process whose parent belongs to another user is a root of its
@@ -2381,15 +2419,15 @@ mod tests {
         assert_eq!(
             apps.iter().map(|row| row.key.clone()).collect::<Vec<_>>(),
             [
-                scoped_key(&app, "user:pc\\alice"),
-                scoped_key(&app, "user:pc\\bob")
+                scoped_key(&app, "user:pc\\alice:1"),
+                scoped_key(&app, "user:pc\\bob:2")
             ]
         );
         assert_eq!(apps[0].metric(col("cpu")), Some(35.));
         assert_eq!(apps[1].metric(col("cpu")), Some(15.));
         assert_eq!(
             split_scope(&apps[1].key),
-            (app.as_str(), Some("user:pc\\bob"))
+            (app.as_str(), Some("user:pc\\bob:2"))
         );
         assert_eq!(split_scope(&app), (app.as_str(), None));
         let mut keys: Vec<&str> = rows.iter().map(|row| row.key.as_str()).collect();
@@ -2420,8 +2458,8 @@ mod tests {
         assert_eq!(
             by_user(&rows),
             [
-                ("u:user:pc\\alice".to_owned(), vec![20, 22]),
-                ("u:user:pc\\bob".to_owned(), vec![30, 31, 30]),
+                ("u:user:pc\\alice:1".to_owned(), vec![20, 22]),
+                ("u:user:pc\\bob:2".to_owned(), vec![30, 31, 30]),
                 ("u:system".to_owned(), vec![10, 4, 40, 41]),
             ]
         );
@@ -2481,11 +2519,11 @@ mod tests {
         assert_eq!(
             headings(&named(&[])),
             [
-                ("u:user:pc\\alice".to_owned(), false, true),
-                ("s:apps|user:pc\\alice".to_owned(), true, true),
-                ("s:background|user:pc\\alice".to_owned(), true, true),
-                ("u:user:pc\\bob".to_owned(), false, true),
-                ("s:apps|user:pc\\bob".to_owned(), true, true),
+                ("u:user:pc\\alice:1".to_owned(), false, true),
+                ("s:apps|user:pc\\alice:1".to_owned(), true, true),
+                ("s:background|user:pc\\alice:1".to_owned(), true, true),
+                ("u:user:pc\\bob:2".to_owned(), false, true),
+                ("s:apps|user:pc\\bob:2".to_owned(), true, true),
                 ("u:system".to_owned(), false, true),
                 ("s:background|system".to_owned(), true, true),
                 ("s:windows|system".to_owned(), true, true),
@@ -2500,8 +2538,8 @@ mod tests {
         assert_eq!(
             by_user(&folded),
             [
-                ("u:user:pc\\alice".to_owned(), vec![22]),
-                ("u:user:pc\\bob".to_owned(), vec![]),
+                ("u:user:pc\\alice:1".to_owned(), vec![22]),
+                ("u:user:pc\\bob:2".to_owned(), vec![]),
                 ("u:system".to_owned(), vec![41, 10, 40, 4]),
             ]
         );
@@ -2512,15 +2550,15 @@ mod tests {
             &two_users(),
             Grouped {
                 query: "editor",
-                folds: &["user:pc\\bob", "system"],
+                folds: &["user:pc\\bob:2", "system"],
                 ..Default::default()
             },
         );
         assert_eq!(
             by_user(&found),
             [
-                ("u:user:pc\\alice".to_owned(), vec![20, 21]),
-                ("u:user:pc\\bob".to_owned(), vec![31, 30]),
+                ("u:user:pc\\alice:1".to_owned(), vec![20, 21]),
+                ("u:user:pc\\bob:2".to_owned(), vec![31, 30]),
             ]
         );
         assert_eq!(found[0].member_count(), 2);
@@ -2554,7 +2592,7 @@ mod tests {
                 mode,
                 sort,
                 descending: false,
-                folds: &["user:pc\\alice", "user:pc\\bob", "system"],
+                folds: &["user:pc\\alice:1", "user:pc\\bob:2", "system"],
                 sections: &["apps", "background", "windows"],
                 open,
                 ..Default::default()
@@ -2593,15 +2631,15 @@ mod tests {
                 &two_users(),
                 Grouped {
                     mode,
-                    folds: &["user:pc\\alice", "nobody"],
+                    folds: &["user:pc\\alice:1", "nobody"],
                     ..Default::default()
                 },
             );
-            assert_eq!(rows[0].key, "u:user:pc\\alice", "{mode}");
+            assert_eq!(rows[0].key, "u:user:pc\\alice:1", "{mode}");
             assert!(rows[0].expandable && !rows[0].expanded);
             assert_eq!(rows[0].member_count(), 3);
             assert_eq!(rows[0].metric(col("cpu")), Some(35.));
-            assert_eq!(rows[1].key, "u:user:pc\\bob", "{mode}");
+            assert_eq!(rows[1].key, "u:user:pc\\bob:2", "{mode}");
             assert!(rows[1].expanded);
         }
     }
@@ -2638,7 +2676,7 @@ mod tests {
         assert_eq!(
             by_user(&rows),
             [
-                ("u:user:pc\\alice".to_owned(), vec![20, 21, 22]),
+                ("u:user:pc\\alice:1".to_owned(), vec![20, 21, 22]),
                 ("u:system".to_owned(), vec![4, 10, 30, 31, 40, 41]),
             ]
         );
@@ -2648,6 +2686,72 @@ mod tests {
         assert_eq!(pids(&plain), [4, 10, 20, 21, 22, 30, 31, 40, 41]);
         assert!(plain.iter().all(|row| row.user.is_none() && !row.nested));
         assert!(plain.iter().all(|row| split_scope(&row.key).1.is_none()));
+    }
+
+    #[test]
+    fn a_users_sessions_are_listed_apart_under_headings_naming_the_session() {
+        // Alice at the console (the interface's session) and over a remote
+        // connection: her processes in session 2 are listed under their own
+        // heading, and the same app keeps a row in each group.
+        let processes = user_processes();
+        let sessions = [
+            LogonSession {
+                id: 1,
+                user: "Alice".into(),
+                domain: "PC".into(),
+                current: true,
+                disconnected: false,
+            },
+            LogonSession {
+                id: 2,
+                user: "alice".into(),
+                domain: "PC".into(),
+                current: false,
+                disconnected: true,
+            },
+        ];
+        for &mode in ProcessView::ALL {
+            let rows = grouped_rows(
+                &processes,
+                &sessions,
+                Grouped {
+                    mode,
+                    sort: "pid",
+                    descending: false,
+                    ..Default::default()
+                },
+            );
+            let headings: Vec<(&str, &str)> = rows
+                .iter()
+                .filter(|row| row.user.is_some())
+                .map(|row| (row.key.as_str(), row.title.as_str()))
+                .collect();
+            assert_eq!(headings.len(), 3, "{mode}");
+            // The account names each heading with its session's number.
+            assert_eq!(headings[0], ("u:user:pc\\alice:1", "Alice (1)"), "{mode}");
+            assert_eq!(headings[1], ("u:user:pc\\alice:2", "Alice (2)"), "{mode}");
+            assert_eq!(headings[2].0, "u:system", "{mode}");
+            // The remote session's processes are under the second heading,
+            // not the first (31 folded under 30 in the apps and tree views).
+            let groups = by_user(&rows);
+            assert_eq!(groups.len(), 3, "{mode}");
+            assert!(groups[1].1.contains(&30), "{mode}");
+            assert!(
+                groups[0].1.iter().all(|pid| *pid != 30 && *pid != 31),
+                "{mode}"
+            );
+            for heading in rows.iter().filter(|row| row.user.is_some()).take(2) {
+                assert_eq!(heading.user.map(|user| user.tone), Some(0), "{mode}");
+            }
+            // Only the disconnected session's heading adds its state to the
+            // count.
+            let remote = rows
+                .iter()
+                .find(|row| row.key == "u:user:pc\\alice:2")
+                .unwrap();
+            assert!(!rows[0].detail.contains('·'), "{mode}");
+            assert!(remote.detail.contains('·'), "{mode}");
+        }
     }
 
     #[test]
@@ -2665,7 +2769,7 @@ mod tests {
             ..Default::default()
         };
         let app = "g:app:contoso.app_abc!app";
-        let (alice, bob) = ("user:pc\\alice", "user:pc\\bob");
+        let (alice, bob) = ("user:pc\\alice:1", "user:pc\\bob:2");
         let cpu = |timeline: &Timeline, scope: Option<&str>| {
             let id = scope.map_or(app.to_owned(), |user| scoped_key(app, user));
             timeline

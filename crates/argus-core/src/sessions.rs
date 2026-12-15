@@ -6,6 +6,7 @@
 //! and sessions at the sign-in screen have no user and are not listed.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
@@ -23,6 +24,51 @@ pub struct LogonSession {
     pub disconnected: bool,
 }
 
+impl LogonSession {
+    /// Whether both sessions are signed in to one account. Account names
+    /// compare without case.
+    pub fn same_account(&self, other: &Self) -> bool {
+        self.user.to_lowercase() == other.user.to_lowercase()
+            && self.domain.to_lowercase() == other.domain.to_lowercase()
+    }
+}
+
+/// What the user of a session answered to a message sent to it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum MessageAnswer {
+    /// "OK".
+    Ok,
+    /// "Cancel", where the message box offered it.
+    Cancel,
+    /// No answer before the wait ran out.
+    #[default]
+    None,
+}
+
+impl MessageAnswer {
+    /// The answer's name, as the host passes it to the interface.
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Ok => "ok",
+            Self::Cancel => "cancel",
+            Self::None => "none",
+        }
+    }
+
+    /// The answer of that name; `None` for any other.
+    pub fn parse(key: &str) -> Self {
+        match key {
+            "ok" => Self::Ok,
+            "cancel" => Self::Cancel,
+            _ => Self::None,
+        }
+    }
+}
+
+/// How long a message sent to a session waits for the user's answer.
+pub const MESSAGE_WAIT: Duration = Duration::from_secs(60);
+
 #[cfg(windows)]
 mod native {
     use std::ffi::c_void;
@@ -30,7 +76,7 @@ mod native {
     use std::sync::{Arc, Mutex, PoisonError};
     use std::time::{Duration, Instant};
 
-    use super::LogonSession;
+    use super::{LogonSession, MessageAnswer};
     use crate::actions::ActionError;
 
     /// `WTS_SESSION_INFO_1W`.
@@ -234,6 +280,20 @@ mod native {
     #[link(name = "wtsapi32")]
     unsafe extern "system" {
         fn WTSLogoffSession(server: *mut c_void, session: u32, wait: i32) -> i32;
+        fn WTSDisconnectSession(server: *mut c_void, session: u32, wait: i32) -> i32;
+        fn WTSConnectSessionW(session: u32, target: u32, password: *const u16, wait: i32) -> i32;
+        fn WTSSendMessageW(
+            server: *mut c_void,
+            session: u32,
+            title: *const u16,
+            title_length: u32,
+            message: *const u16,
+            message_length: u32,
+            style: u32,
+            timeout: u32,
+            response: *mut u32,
+            wait: i32,
+        ) -> i32;
     }
 
     #[link(name = "user32")]
@@ -309,18 +369,129 @@ mod native {
         }
         Ok(())
     }
+
+    /// `LOGONID_CURRENT`: the session this process runs in.
+    const LOGONID_CURRENT: u32 = u32::MAX;
+    /// `MB_OK` and `MB_OKCANCEL` of the message box a session is sent.
+    const MB_OK: u32 = 0;
+    const MB_OKCANCEL: u32 = 1;
+    /// `IDOK` and `IDCANCEL` of `MessageBox`: what the user answered.
+    const IDOK: u32 = 1;
+    const IDCANCEL: u32 = 2;
+    /// `ERROR_NO_SUCH_LOGON_SESSION`: the session ended since it was listed.
+    const ERROR_NO_SUCH_LOGON_SESSION: u32 = 1312;
+
+    /// A failed session call by the session manager's error code: a denial,
+    /// a session that is gone, or the code itself.
+    fn session_error(code: u32) -> ActionError {
+        match code {
+            ERROR_ACCESS_DENIED => ActionError::AccessDenied,
+            ERROR_NO_SUCH_LOGON_SESSION => ActionError::NotFound,
+            code => ActionError::win32(code),
+        }
+    }
+
+    /// Connects `session` to the display of the session this process runs
+    /// in, as Task Manager's "Connect" does: the session's output is shown
+    /// there and the session shown so far is disconnected, whether the
+    /// session was signed in with no display or client attached or had one
+    /// of its own. `password` is the password of the session's account, as
+    /// Task Manager asks for when connecting another account's session; the
+    /// session manager takes an empty one for the caller's own account only,
+    /// and reports a wrong one as `ERROR_LOGON_FAILURE`. `NotFound` when the
+    /// session ended since it was listed.
+    pub fn connect(session: u32, password: &str) -> Result<(), ActionError> {
+        // The password cannot be null: an empty string stands in for none.
+        let password: Vec<u16> = password.encode_utf16().chain([0]).collect();
+        // Without waiting: the session is shown in its own time.
+        let done = unsafe { WTSConnectSessionW(session, LOGONID_CURRENT, password.as_ptr(), 0) };
+        if done == 0 {
+            return Err(session_error(unsafe { GetLastError() }));
+        }
+        Ok(())
+    }
+
+    /// Disconnects `session` from its display or remote client without
+    /// ending it, as Task Manager's "Disconnect" does: programs keep running,
+    /// and signing in again resumes the session. The caller's own session
+    /// disconnects as the Start menu's "Disconnect" does; another account's
+    /// session needs administrator rights, and is reported as denied
+    /// otherwise. `NotFound` when the session ended since it was listed.
+    pub fn disconnect(session: u32) -> Result<(), ActionError> {
+        // Without waiting: the session is disconnected in its own time.
+        let done = unsafe { WTSDisconnectSession(std::ptr::null_mut(), session, 0) };
+        if done == 0 {
+            return Err(session_error(unsafe { GetLastError() }));
+        }
+        Ok(())
+    }
+
+    /// Shows a message box titled `title` in `session`, as Task Manager's
+    /// "Send message" does, and waits up to `timeout` for the user's answer,
+    /// which the interface reports; `cancellable` gives the box a Cancel
+    /// button beside OK. Another account's session takes administrator
+    /// rights, and is reported as denied otherwise. `NotFound` when the
+    /// session ended since it was listed.
+    pub fn send_message(
+        session: u32,
+        title: &str,
+        message: &str,
+        cancellable: bool,
+        timeout: Duration,
+    ) -> Result<MessageAnswer, ActionError> {
+        let title: Vec<u16> = title.encode_utf16().chain([0]).collect();
+        let text: Vec<u16> = message.encode_utf16().chain([0]).collect();
+        let mut response = 0;
+        let done = unsafe {
+            WTSSendMessageW(
+                std::ptr::null_mut(),
+                session,
+                title.as_ptr(),
+                byte_length(title.len()),
+                text.as_ptr(),
+                byte_length(text.len()),
+                if cancellable { MB_OKCANCEL } else { MB_OK },
+                timeout.as_secs().min(u64::from(u32::MAX)) as u32,
+                &mut response,
+                1,
+            )
+        };
+        if done == 0 {
+            return Err(session_error(unsafe { GetLastError() }));
+        }
+        Ok(answered(response))
+    }
+
+    /// The answer `WTSSendMessageW` reports by the message box's return
+    /// value: `IDTIMEOUT` and anything else the box could answer count as
+    /// none.
+    fn answered(response: u32) -> MessageAnswer {
+        match response {
+            IDOK => MessageAnswer::Ok,
+            IDCANCEL => MessageAnswer::Cancel,
+            // `IDTIMEOUT` (32000) when nobody answered in time, and anything
+            // else the box could answer.
+            _ => MessageAnswer::None,
+        }
+    }
+
+    /// The length `WTSSendMessageW` takes for a string: its bytes, the
+    /// terminator not counted.
+    pub(super) fn byte_length(units: usize) -> u32 {
+        (units.saturating_sub(1) as u32).saturating_mul(2)
+    }
 }
 
 #[cfg(windows)]
 pub(crate) use native::SessionTracker;
 #[cfg(all(test, windows))]
-use native::{current_session, sessions_to_end};
+use native::{byte_length, current_session, sessions_to_end};
 #[cfg(windows)]
-pub use native::{list, sign_out};
+pub use native::{connect, disconnect, list, send_message, sign_out};
 
 #[cfg(all(test, windows))]
 mod tests {
-    use super::{SessionTracker, current_session, sessions_to_end};
+    use super::{MessageAnswer, SessionTracker, byte_length, current_session, sessions_to_end};
 
     #[test]
     fn sign_out_keeps_to_the_sessions_the_user_still_has() {
@@ -373,5 +544,48 @@ mod tests {
         let again = tracker.sample();
         assert_eq!(again, sessions);
         assert!(std::sync::Arc::ptr_eq(&again[0].user, &sessions[0].user));
+    }
+
+    // Connecting, disconnecting and messaging a session act on real
+    // sessions: none of the three is called here, only what feeds the calls.
+
+    #[test]
+    fn a_messages_length_is_its_bytes_without_the_terminator() {
+        // "Hi" and a terminator: 3 UTF-16 units, 4 bytes.
+        let text: Vec<u16> = "Hi".encode_utf16().chain([0]).collect();
+        assert_eq!(byte_length(text.len()), 4);
+        // A character outside the BMP is two units.
+        let text: Vec<u16> = "𐐷".encode_utf16().chain([0]).collect();
+        assert_eq!(text.len(), 3);
+        assert_eq!(byte_length(text.len()), 4);
+        assert_eq!(byte_length(0), 0);
+    }
+
+    #[test]
+    fn an_answer_round_trips_by_its_name() {
+        for answer in [
+            MessageAnswer::Ok,
+            MessageAnswer::Cancel,
+            MessageAnswer::None,
+        ] {
+            assert_eq!(MessageAnswer::parse(answer.key()), answer);
+        }
+        assert_eq!(MessageAnswer::parse(""), MessageAnswer::None);
+        assert_eq!(MessageAnswer::default(), MessageAnswer::None);
+    }
+
+    #[test]
+    fn sessions_of_one_account_compare_their_names_without_case() {
+        use super::LogonSession;
+        let session = |user: &str, domain: &str| LogonSession {
+            id: 1,
+            user: user.into(),
+            domain: domain.into(),
+            ..Default::default()
+        };
+        assert!(session("Ada", "PC").same_account(&session("ada", "pc")));
+        // The same name in another domain is another account.
+        assert!(!session("Ada", "PC").same_account(&session("Ada", "CORP")));
+        assert!(!session("Ada", "PC").same_account(&session("Grace", "PC")));
     }
 }

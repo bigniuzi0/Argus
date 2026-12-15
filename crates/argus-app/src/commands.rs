@@ -227,6 +227,81 @@ pub fn sign_out_user(
     result
 }
 
+/// Connects another `session` to the display of this session, as Task
+/// Manager's "Connect" does, with the `password` of its account: the session
+/// manager takes an empty one for the caller's own account only. Acts with
+/// Argus's own rights.
+pub fn connect_session(
+    sampler: &Sampler,
+    session: u32,
+    password: String,
+) -> Result<(), AppActionError> {
+    #[cfg(windows)]
+    let raw = argus_core::sessions::connect(session, &password);
+    #[cfg(not(windows))]
+    let raw = {
+        let _ = (session, password);
+        unsupported()
+    };
+    let result = action_result(
+        "connect session",
+        "local",
+        raw.map_err(AppActionError::from),
+    );
+    sampler.send(Control::Refresh);
+    result
+}
+
+/// Disconnects `session` from its display or remote client without ending
+/// it, as Task Manager's "Disconnect" does. Acts with Argus's own rights:
+/// another account's session needs an elevated Argus.
+pub fn disconnect_session(sampler: &Sampler, session: u32) -> Result<(), AppActionError> {
+    #[cfg(windows)]
+    let raw = argus_core::sessions::disconnect(session);
+    #[cfg(not(windows))]
+    let raw = {
+        let _ = session;
+        unsupported()
+    };
+    let result = action_result(
+        "disconnect session",
+        "local",
+        raw.map_err(AppActionError::from),
+    );
+    sampler.send(Control::Refresh);
+    result
+}
+
+/// Shows a message box in `session` and waits for the user's answer, as
+/// Task Manager's "Send message" does. The answer's name (`ok`, `cancel`,
+/// `none`) is what the interface reports.
+pub fn send_session_message(
+    session: u32,
+    title: String,
+    message: String,
+    cancellable: bool,
+) -> Result<String, AppActionError> {
+    #[cfg(windows)]
+    let raw = argus_core::sessions::send_message(
+        session,
+        &title,
+        &message,
+        cancellable,
+        argus_core::sessions::MESSAGE_WAIT,
+    )
+    .map(|answer| answer.key().to_owned());
+    #[cfg(not(windows))]
+    let raw = {
+        let _ = (session, title, message, cancellable);
+        unsupported()
+    };
+    action_result(
+        "send session message",
+        "local",
+        raw.map_err(AppActionError::from),
+    )
+}
+
 /// A denial with administrator rights in hand: the target guards itself.
 pub fn guarded<T>(
     with_rights: bool,

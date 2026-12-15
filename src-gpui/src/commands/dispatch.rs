@@ -116,6 +116,25 @@ pub fn execute(host: &Host, command: AppCommand) -> Result<AppReply, HostActionE
             commands::sign_out_user(app, user, domain, sessions)?;
             Ok(AppReply::Unit)
         }
+        AppCommand::ConnectSession { session, password } => {
+            commands::connect_session(app, session, password)?;
+            Ok(AppReply::Unit)
+        }
+        AppCommand::DisconnectSession { session } => {
+            commands::disconnect_session(app, session)?;
+            Ok(AppReply::Unit)
+        }
+        AppCommand::SendSessionMessage {
+            session,
+            title,
+            message,
+            cancellable,
+        } => Ok(AppReply::Text(commands::send_session_message(
+            session,
+            title,
+            message,
+            cancellable,
+        )?)),
         AppCommand::TaskManagerStatus => {
             Ok(AppReply::TaskManagerStatus(commands::task_manager_status()?))
         }

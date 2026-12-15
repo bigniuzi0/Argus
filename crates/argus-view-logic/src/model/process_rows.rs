@@ -223,8 +223,9 @@ pub fn split_scope(key: &str) -> (&str, Option<&str>) {
     }
 }
 
-/// The list grouped by user: each group under its heading, built as the whole
-/// list is without them. Groups keep their order whatever the sort.
+/// The list grouped by user: each signed-in session's group under its
+/// heading, built as the whole list is without them. Groups keep their order
+/// whatever the sort.
 fn user_rows(
     snapshot: &Arc<Snapshot>,
     users: &UserGroups,
@@ -258,10 +259,12 @@ fn user_rows(
             count
         };
         let expanded = options.open || searching || !options.user_folds.contains(&group.id);
-        let title = if group.heading.system {
-            argus_core::i18n::text("processes.user.system")
-        } else {
-            group.name.clone()
+        let title = match (group.heading.system, group.session) {
+            // As Task Manager's Users page names a session: the account and
+            // the session's number, which tells a user's sessions apart.
+            (false, Some(session)) => format!("{} ({session})", group.name),
+            (false, None) => group.name.clone(),
+            (true, _) => argus_core::i18n::text("processes.user.system"),
         };
         let heading = Row {
             key: format!("u:{}", group.id),
@@ -1056,13 +1059,13 @@ mod tests {
         );
         assert_eq!(
             keys(&fresh),
-            ["u:user:pc\\alice", "21:1", "20:1", "u:system", "10:1"]
+            ["u:user:pc\\alice:1", "21:1", "20:1", "u:system", "10:1"]
         );
         let kept = Row::keep_places(&held, fresh.clone());
         // Each process under its user's heading, in its place there.
         assert_eq!(
             keys(&kept),
-            ["u:user:pc\\alice", "20:1", "21:1", "u:system", "10:1"]
+            ["u:user:pc\\alice:1", "20:1", "21:1", "u:system", "10:1"]
         );
         assert_eq!(headings(&kept), headings(&fresh));
     }

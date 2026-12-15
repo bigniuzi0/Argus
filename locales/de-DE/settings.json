@@ -30,7 +30,7 @@
   },
   "userGroups": {
     "title": "Prozesse nach Benutzer gruppieren",
-    "desc": "Der automatische Modus gruppiert nur, solange mehrere Benutzer angemeldet sind, getrennte Sitzungen eingeschlossen.",
+    "desc": "Der automatische Modus gruppiert nur, solange mehrere Sitzungen angemeldet sind, jede Sitzung eines Benutzers als eigene Gruppe, getrennte eingeschlossen.",
     "auto": "Automatisch",
     "on": "Immer gruppieren",
     "off": "Nie gruppieren"

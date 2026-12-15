@@ -30,7 +30,7 @@
   },
   "userGroups": {
     "title": "İşlemleri kullanıcıya göre grupla",
-    "desc": "Otomatik mod, yalnızca bağlantısı kesilmiş oturumlar dahil birden fazla kullanıcı oturum açmışken gruplar.",
+    "desc": "Otomatik mod, yalnızca bağlantısı kesilmiş oturumlar dahil birden fazla oturum açıkken gruplar ve bir kullanıcının her oturumu kendi grubunu oluşturur.",
     "auto": "Otomatik",
     "on": "Her zaman grupla",
     "off": "Hiçbir zaman gruplama"

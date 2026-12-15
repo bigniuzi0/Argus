@@ -30,7 +30,7 @@
   },
   "userGroups": {
     "title": "Agrupar processos por usuário",
-    "desc": "O modo automático agrupa apenas quando mais de um usuário está conectado, incluindo sessões desconectadas.",
+    "desc": "O modo automático agrupa apenas quando há mais de uma sessão conectada, cada sessão de um usuário como seu próprio grupo, incluindo sessões desconectadas.",
     "auto": "Automático",
     "on": "Sempre agrupar",
     "off": "Não agrupar"

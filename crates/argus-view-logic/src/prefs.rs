@@ -44,12 +44,53 @@ pub trait PreferenceStore: Send + Sync + 'static {
 /// values that must change as well: a choice that lost its meaning, or a
 /// value an earlier version saved but never restored. Only append: a step's
 /// place is its number.
-const MIGRATIONS: [Migration; 1] = [
+const MIGRATIONS: [Migration; 2] = [
     // Releases up to 0.5.0 saved the history range a click picked but always
     // opened the page at an hour. The page restores what is saved now, which
     // would open it at whatever was clicked last back then.
     |_| vec![("historyRange".into(), None)],
+    // The process list's user groups are one per session since, their ids
+    // naming the session (`user:<domain>\<name>:<session>`); the groups
+    // folded under the per-account ids (`user:<domain>\<name>`) match none
+    // now, so they are dropped and the sessions show unfolded.
+    unfold_per_account_groups,
 ];
+
+/// `collapsedUsers` (`model::USER_FOLDS`) without the folded groups of the
+/// per-account grouping; nothing to change when none is folded.
+fn unfold_per_account_groups(values: &BTreeMap<String, Value>) -> Vec<Change> {
+    const FOLDS: &str = "collapsedUsers";
+    let Some(Value::Array(folds)) = values.get(FOLDS) else {
+        return Vec::new();
+    };
+    // The system's group and a session's group (`user:<domain>\<name>:<n>`)
+    // stay; an account's group without a session does not.
+    let kept: Vec<Value> = folds
+        .iter()
+        .filter(|fold| {
+            fold.as_str().is_some_and(|id| {
+                id == "system"
+                    || id
+                        .strip_prefix("user:")
+                        .and_then(|account| account.rsplit_once(':'))
+                        .is_some_and(|(_, session)| {
+                            !session.is_empty() && session.bytes().all(|b| b.is_ascii_digit())
+                        })
+            })
+        })
+        .cloned()
+        .collect();
+    if kept.len() == folds.len() {
+        return Vec::new();
+    }
+    // Nothing left to keep: the key goes rather than staying empty.
+    let kept = if kept.is_empty() {
+        None
+    } else {
+        Some(Value::Array(kept))
+    };
+    vec![(FOLDS.into(), kept)]
+}
 
 static NEXT_ID: AtomicU64 = AtomicU64::new(1);
 
@@ -505,6 +546,59 @@ mod tests {
         assert_eq!(restored.get::<String>("historyRange", "5m".into()), "3d");
         assert_eq!(restored.get::<String>("netUnit", String::new()), "bits");
         assert_eq!(restored.get::<usize>(MIGRATED, 0), MIGRATIONS.len());
+    }
+
+    #[test]
+    fn folded_account_groups_unfold_once_sessions_get_their_own_groups() {
+        let folded = Value::Array(vec![
+            Value::from("user:pc\\alice"),
+            Value::from("system"),
+            Value::from("user:corp\\sam:3"),
+            Value::from("user:pc\\ada:"),
+        ]);
+        let store = MemoryStore::with(BTreeMap::from([
+            ("collapsedUsers".into(), folded),
+            ("netUnit".into(), Value::from("bits")),
+        ]));
+        let mut prefs = Prefs::with_store(store.clone());
+        prefs.migrate();
+        flush(Duration::from_secs(2));
+        let saved = store.snapshot();
+        assert_eq!(
+            saved["collapsedUsers"],
+            Value::Array(vec![Value::from("system"), Value::from("user:corp\\sam:3")])
+        );
+        assert_eq!(saved["netUnit"], "bits");
+        assert_eq!(saved[MIGRATED], MIGRATIONS.len());
+        // Folding a session's group afterwards stays across restarts.
+        prefs.set("collapsedUsers", vec!["user:corp\\sam:3", "user:pc\\sam:7"]);
+        flush(Duration::from_secs(2));
+        let mut restored = Prefs::with_store(store);
+        restored.migrate();
+        assert_eq!(
+            restored.get::<Vec<String>>("collapsedUsers", vec![]),
+            ["user:corp\\sam:3", "user:pc\\sam:7"]
+        );
+        // Only per-account groups folded: nothing left to keep, the key goes.
+        let store = MemoryStore::with(BTreeMap::from([(
+            "collapsedUsers".into(),
+            Value::Array(vec![Value::from("user:pc\\alice")]),
+        )]));
+        let mut prefs = Prefs::with_store(store.clone());
+        prefs.migrate();
+        flush(Duration::from_secs(2));
+        assert!(!store.snapshot().contains_key("collapsedUsers"));
+        assert_eq!(
+            prefs.get::<Vec<String>>("collapsedUsers", vec![]),
+            Vec::<String>::new()
+        );
+        // Nothing folded under that key: nothing written for it.
+        let store = MemoryStore::with(BTreeMap::from([("netUnit".into(), Value::from("bits"))]));
+        let mut prefs = Prefs::with_store(store.clone());
+        prefs.migrate();
+        flush(Duration::from_secs(2));
+        assert!(!store.snapshot().contains_key("collapsedUsers"));
+        assert_eq!(store.snapshot()[MIGRATED], MIGRATIONS.len());
     }
 
     #[test]

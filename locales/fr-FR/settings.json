@@ -30,7 +30,7 @@
   },
   "userGroups": {
     "title": "Grouper les processus par utilisateur",
-    "desc": "Le mode automatique ne regroupe que lorsque plusieurs utilisateurs sont connectés, sessions déconnectées comprises.",
+    "desc": "Le mode automatique ne regroupe que lorsque plusieurs sessions sont ouvertes, chaque session d’un utilisateur formant son propre groupe, sessions déconnectées comprises.",
     "auto": "Automatique",
     "on": "Toujours grouper",
     "off": "Ne jamais grouper"

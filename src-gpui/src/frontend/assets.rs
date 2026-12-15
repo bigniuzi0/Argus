@@ -94,6 +94,9 @@ product_icons! {
     "UsersIcon" => Users,
     "AccountsIcon" => UserCog,
     "SignOutIcon" => LogOut,
+    // A session's heading: connecting and disconnecting it (`users.rs`).
+    "ConnectIcon" => Plug,
+    "DisconnectIcon" => Unplug,
     "PinIcon" | "PinFilledIcon" => Pin,
     "UnpinIcon" => PinOff,
     "TrashIcon" => Trash,

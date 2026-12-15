@@ -380,10 +380,49 @@
     "disconnected": "Desconectado",
     "manage": "Gerenciar contas de usuário",
     "manageFailed": "Não foi possível abrir Contas de Usuário no Painel de Controle.",
+    "needsAdmin": "Privilégios de administrador necessários",
+    "connect": {
+      "title": "Conectar a {name}",
+      "body": "Digite a senha de {user} para se conectar a esta sessão.",
+      "passwordLabel": "Senha",
+      "passwordPlaceholder": "Senha da conta",
+      "action": "Conectar",
+      "done": "Sessão {name} conectada",
+      "denied": "Não foi possível conectar {name}: acesso negado. Execute o Argus como administrador e tente novamente.",
+      "gone": "{name} não tem mais sessão ativa.",
+      "failed": "Não foi possível conectar {name}: {error}"
+    },
+    "disconnect": {
+      "action": "Desconectar",
+      "done": "Sessão {name} desconectada",
+      "denied": "Não foi possível desconectar {name}: acesso negado. Execute o Argus como administrador e tente novamente.",
+      "gone": "{name} não tem mais sessão ativa.",
+      "failed": "Não foi possível desconectar {name}: {error}"
+    },
+    "message": {
+      "action": "Enviar mensagem",
+      "to": "Para: {name}",
+      "titleLabel": "Título",
+      "titleValue": "Mensagem do Argus",
+      "bodyLabel": "Mensagem",
+      "bodyPlaceholder": "Digite a mensagem a enviar",
+      "cancellable": "Permitir que o destinatário cancele",
+      "send": "Enviar",
+      "empty": "A mensagem não pode estar vazia.",
+      "answered": "{name} respondeu: {response}",
+      "timeout": "{name} não respondeu a tempo.",
+      "denied": "Não foi possível enviar uma mensagem a {name}: acesso negado. Execute o Argus como administrador e tente novamente.",
+      "gone": "{name} não tem mais sessão ativa.",
+      "failed": "Não foi possível enviar uma mensagem a {name}: {error}"
+    },
+    "answer": {
+      "ok": "OK",
+      "cancel": "Cancelar"
+    },
     "signOut": {
       "action": "Sair",
       "title": "Encerrar sessão de {name}?",
-      "body": "Todos os programas executados por este usuário serão fechados. Dados não salvos podem ser perdidos.",
+      "body": "Todos os programas em execução nesta sessão serão fechados. Dados não salvos podem ser perdidos.",
       "bodyCurrent": "Todos os programas em execução na conta atual serão fechados, incluindo o Argus. Dados não salvos podem ser perdidos.",
       "needsAdmin": "Privilégios de administrador necessários",
       "done": "Sessão de {name} encerrada",

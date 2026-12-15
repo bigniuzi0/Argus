@@ -565,6 +565,26 @@ pub enum AppCommand {
         domain: String,
         sessions: Vec<u32>,
     },
+    /// Connects another session to the display of this session, as Task
+    /// Manager's "Connect" does, with the password of its account (empty for
+    /// the caller's own).
+    ConnectSession {
+        session: u32,
+        password: String,
+    },
+    /// Disconnects a session from its display without ending it, as Task
+    /// Manager's "Disconnect" does.
+    DisconnectSession {
+        session: u32,
+    },
+    /// Shows a message box in a session, as Task Manager's "Send message"
+    /// does; the reply names the user's answer.
+    SendSessionMessage {
+        session: u32,
+        title: String,
+        message: String,
+        cancellable: bool,
+    },
     TaskManagerStatus,
     OpenNativeTaskManager,
     ManageTaskManager {
@@ -1017,7 +1037,7 @@ impl AppReply {
             "disk_details" => serde_json::from_value::<DiskDetails>(value)
                 .map(|d| Self::DiskDetails(Box::new(d)))
                 .map_err(|_| decode_err()),
-            "create_dump" => serde_json::from_value(value)
+            "create_dump" | "send_session_message" => serde_json::from_value(value)
                 .map(Self::Text)
                 .map_err(|_| decode_err()),
             "registered_debugger" | "pick_path" => serde_json::from_value(value)
@@ -1132,6 +1152,9 @@ impl AppCommand {
             Self::RunTask(_) => "run_task",
             Self::OpenUserAccounts => "open_user_accounts",
             Self::SignOutUser { .. } => "sign_out_user",
+            Self::ConnectSession { .. } => "connect_session",
+            Self::DisconnectSession { .. } => "disconnect_session",
+            Self::SendSessionMessage { .. } => "send_session_message",
             Self::TaskManagerStatus => "task_manager_status",
             Self::OpenNativeTaskManager => "open_native_task_manager",
             Self::ManageTaskManager { .. } => "manage_task_manager",
@@ -1289,6 +1312,16 @@ pub enum UiCommand {
         name: Option<String>,
     },
     OpenUserAccounts,
+    /// Connects `session` to this session's display; `name` names it in the
+    /// notice.
+    ConnectSession {
+        session: u32,
+        name: String,
+    },
+    DisconnectSession {
+        session: u32,
+        name: String,
+    },
     SetTheme {
         theme: Theme,
     },
@@ -1384,6 +1417,26 @@ impl UiCommand {
                 },
             ),
             Self::OpenUserAccounts => (AppCommand::OpenUserAccounts, RequestMeta::default()),
+            Self::ConnectSession { session, name } => (
+                AppCommand::ConnectSession {
+                    session,
+                    // The caller's own account: the session manager takes no
+                    // password for it; another account's session asks
+                    // first (`users.rs`).
+                    password: String::new(),
+                },
+                RequestMeta {
+                    target_name: Some(name),
+                    ..Default::default()
+                },
+            ),
+            Self::DisconnectSession { session, name } => (
+                AppCommand::DisconnectSession { session },
+                RequestMeta {
+                    target_name: Some(name),
+                    ..Default::default()
+                },
+            ),
             Self::SetTheme { theme } => (AppCommand::SetTheme { theme }, RequestMeta::default()),
             Self::SetTray(patch) => (AppCommand::SetTray(patch), RequestMeta::default()),
             Self::SetDesktopMonitor(patch) => {
@@ -1557,6 +1610,19 @@ impl AppCommand {
                 domain,
                 sessions,
             } => json!({ "user": user, "domain": domain, "sessions": sessions }),
+            // The password stays out of the record, as the run task's does.
+            Self::ConnectSession { session, password } => {
+                json!({ "session": session, "hasPassword": !password.is_empty() })
+            }
+            Self::DisconnectSession { session } => json!({ "session": session }),
+            Self::SendSessionMessage {
+                session,
+                title,
+                message,
+                cancellable,
+            } => {
+                json!({ "session": session, "title": title, "message": message, "cancellable": cancellable })
+            }
             Self::ManageTaskManager { action } => json!({ "action": action }),
             Self::ManagePrivilegedService { action } => json!({ "action": action }),
             Self::ProcessDetails {
@@ -1695,6 +1761,22 @@ impl AppCommand {
                 user: arg_or_default(args, "user"),
                 domain: arg_or_default(args, "domain"),
                 sessions: arg_or_default(args, "sessions"),
+            },
+            "connect_session" => Self::ConnectSession {
+                session: arg_or_default(args, "session"),
+                password: arg_or_default(args, "password"),
+            },
+            "disconnect_session" => Self::DisconnectSession {
+                session: arg_or_default(args, "session"),
+            },
+            "send_session_message" => Self::SendSessionMessage {
+                session: arg_or_default(args, "session"),
+                title: arg_or_default(args, "title"),
+                message: arg_or_default(args, "message"),
+                cancellable: args
+                    .get("cancellable")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false),
             },
             "disk_details" => Self::DiskDetails {
                 index: arg_or_default(args, "index"),

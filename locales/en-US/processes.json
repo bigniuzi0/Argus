@@ -377,10 +377,49 @@
     "disconnected": "Disconnected",
     "manage": "Manage user accounts",
     "manageFailed": "Couldn't open User Accounts in Control Panel.",
+    "needsAdmin": "Administrator rights required",
+    "connect": {
+      "title": "Connect to {name}",
+      "body": "Enter the password of {user} to connect to this session.",
+      "passwordLabel": "Password",
+      "passwordPlaceholder": "Account password",
+      "action": "Connect",
+      "done": "Connected {name}",
+      "denied": "Couldn't connect {name}: access denied. Run Argus as administrator and try again.",
+      "gone": "{name} is no longer signed in.",
+      "failed": "Couldn't connect {name}: {error}"
+    },
+    "disconnect": {
+      "action": "Disconnect",
+      "done": "Disconnected {name}",
+      "denied": "Couldn't disconnect {name}: access denied. Run Argus as administrator and try again.",
+      "gone": "{name} is no longer signed in.",
+      "failed": "Couldn't disconnect {name}: {error}"
+    },
+    "message": {
+      "action": "Send message",
+      "to": "To: {name}",
+      "titleLabel": "Title",
+      "titleValue": "Message from Argus",
+      "bodyLabel": "Message",
+      "bodyPlaceholder": "Type the message to send",
+      "cancellable": "Let the recipient cancel",
+      "send": "Send",
+      "empty": "The message can't be empty.",
+      "answered": "{name} answered: {response}",
+      "timeout": "{name} didn't answer in time.",
+      "denied": "Couldn't send a message to {name}: access denied. Run Argus as administrator and try again.",
+      "gone": "{name} is no longer signed in.",
+      "failed": "Couldn't send a message to {name}: {error}"
+    },
+    "answer": {
+      "ok": "OK",
+      "cancel": "Cancel"
+    },
     "signOut": {
       "action": "Sign out",
       "title": "Sign out {name}?",
-      "body": "All programs this user is running will be closed. Unsaved data may be lost.",
+      "body": "All programs running in this session will be closed. Unsaved data may be lost.",
       "bodyCurrent": "All programs running in the current account will be closed, including Argus. Unsaved data may be lost.",
       "needsAdmin": "Administrator rights required",
       "done": "Signed out {name}",

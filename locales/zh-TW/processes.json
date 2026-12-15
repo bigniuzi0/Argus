@@ -351,10 +351,49 @@
     "disconnected": "已中斷連線",
     "manage": "管理使用者帳戶",
     "manageFailed": "無法開啟控制台的使用者帳戶頁面。",
+    "needsAdmin": "需要系統管理員權限",
+    "connect": {
+      "title": "連線至 {name}",
+      "body": "輸入 {user} 的密碼以連線到該工作階段。",
+      "passwordLabel": "密碼",
+      "passwordPlaceholder": "帳戶密碼",
+      "action": "連線",
+      "done": "已連線 {name}",
+      "denied": "沒有權限連線 {name}，以系統管理員身分執行 Argus 後可重試。",
+      "gone": "{name} 已不在登入狀態。",
+      "failed": "無法連線 {name}：{error}"
+    },
+    "disconnect": {
+      "action": "中斷連線",
+      "done": "已中斷 {name} 的連線",
+      "denied": "沒有權限中斷 {name} 的連線，以系統管理員身分執行 Argus 後可重試。",
+      "gone": "{name} 已不在登入狀態。",
+      "failed": "無法中斷 {name} 的連線：{error}"
+    },
+    "message": {
+      "action": "傳送訊息",
+      "to": "收件者：{name}",
+      "titleLabel": "標題",
+      "titleValue": "來自 Argus 的訊息",
+      "bodyLabel": "訊息",
+      "bodyPlaceholder": "輸入要傳送的訊息",
+      "cancellable": "收件者可取消",
+      "send": "傳送",
+      "empty": "訊息不能為空。",
+      "answered": "{name} 的回應：{response}",
+      "timeout": "{name} 未在等待時間內回應。",
+      "denied": "沒有權限傳送訊息給 {name}，以系統管理員身分執行 Argus 後可重試。",
+      "gone": "{name} 已不在登入狀態。",
+      "failed": "無法傳送訊息給 {name}：{error}"
+    },
+    "answer": {
+      "ok": "確定",
+      "cancel": "取消"
+    },
     "signOut": {
       "action": "登出",
       "title": "登出 {name}？",
-      "body": "該使用者執行的所有程式將被關閉，未儲存的資料可能遺失。",
+      "body": "該工作階段中執行的所有程式將被關閉，未儲存的資料可能遺失。",
       "bodyCurrent": "目前帳戶執行的所有程式將被關閉，Argus 也隨之結束。未儲存的資料可能遺失。",
       "needsAdmin": "需要系統管理員權限",
       "done": "已登出 {name}",

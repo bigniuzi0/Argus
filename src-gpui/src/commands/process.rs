@@ -53,6 +53,39 @@ pub fn sign_out_user(
     app_commands::sign_out_user(&state.sampler, user, domain, sessions).map_err(Into::into)
 }
 
+/// Connects a disconnected session to this session's display, as Task
+/// Manager's "Connect" does. Acts with Argus's own rights: another
+/// account's session is reported as denied.
+pub fn connect_session(
+    state: &AppState,
+    session: u32,
+    password: String,
+) -> Result<(), crate::app_command::HostActionError> {
+    app_commands::connect_session(&state.sampler, session, password).map_err(Into::into)
+}
+
+/// Disconnects a session from its display without ending it, as Task
+/// Manager's "Disconnect" does. Acts with Argus's own rights: another
+/// account's session needs an elevated Argus.
+pub fn disconnect_session(
+    state: &AppState,
+    session: u32,
+) -> Result<(), crate::app_command::HostActionError> {
+    app_commands::disconnect_session(&state.sampler, session).map_err(Into::into)
+}
+
+/// Shows a message box in a session and answers the user's reply by its
+/// name (`ok`, `cancel`, `none`). Runs off the interface thread: it waits
+/// for the reply.
+pub fn send_session_message(
+    session: u32,
+    title: String,
+    message: String,
+    cancellable: bool,
+) -> Result<String, crate::app_command::HostActionError> {
+    app_commands::send_session_message(session, title, message, cancellable).map_err(Into::into)
+}
+
 pub fn task_manager_status() -> Result<argus_service::taskmgr::Status, String> {
     argus_service::taskmgr::status().map_err(|error| crate::errors::format_taskmgr_error(&error))
 }

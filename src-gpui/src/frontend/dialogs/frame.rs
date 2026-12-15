@@ -26,6 +26,8 @@ pub(in crate::frontend) enum ModalKind {
     RestartExplorer,
     Debug,
     SignOut,
+    SendMessage,
+    Connect,
     CloseConnection,
     DeleteService,
     DeleteStartup,
@@ -59,6 +61,8 @@ impl ModalKind {
             "restartExplorer" => Some(Self::RestartExplorer),
             "debug" => Some(Self::Debug),
             "signOut" => Some(Self::SignOut),
+            "sendMessage" => Some(Self::SendMessage),
+            "connect" => Some(Self::Connect),
             "closeConnection" => Some(Self::CloseConnection),
             "deleteService" => Some(Self::DeleteService),
             "deleteStartup" => Some(Self::DeleteStartup),
@@ -93,6 +97,8 @@ impl ModalKind {
             Self::RestartExplorer => "restartExplorer",
             Self::Debug => "debug",
             Self::SignOut => "signOut",
+            Self::SendMessage => "sendMessage",
+            Self::Connect => "connect",
             Self::CloseConnection => "closeConnection",
             Self::DeleteService => "deleteService",
             Self::DeleteStartup => "deleteStartup",
@@ -425,12 +431,25 @@ impl Desktop {
                 cx,
             );
         }
-        if matches!(closed.kind, ModalKind::Task | ModalKind::Columns) {
+        if matches!(
+            closed.kind,
+            ModalKind::Task | ModalKind::Columns | ModalKind::SendMessage
+        ) {
             self.overlay.input_subscriptions.clear();
-            if closed.kind == ModalKind::Task {
-                self.overlay.forms.remove("taskPassword");
-                self.overlay.forms.remove("taskUser");
+            match closed.kind {
+                ModalKind::Task => {
+                    self.overlay.forms.remove("taskPassword");
+                    self.overlay.forms.remove("taskUser");
+                }
+                ModalKind::SendMessage => {
+                    self.overlay.forms.remove("messageTitle");
+                    self.overlay.forms.remove("messageBody");
+                }
+                _ => {}
             }
+        }
+        if closed.kind == ModalKind::Connect {
+            self.forget_connect_dialog();
         }
         if closed.kind == ModalKind::HistoryRange {
             self.history_picker_closed();
@@ -963,6 +982,14 @@ impl Desktop {
             ModalKind::HideTray => {
                 let dialog = self.surface(dialog, id, 480., 16., window, cx);
                 self.hide_tray_dialog(dialog, &modal, cx)
+            }
+            ModalKind::SendMessage => {
+                let dialog = self.surface(dialog, id, 480., 16., window, cx);
+                self.send_message_dialog(dialog, &modal, window, cx)
+            }
+            ModalKind::Connect => {
+                let dialog = self.surface(dialog, id, 440., 16., window, cx);
+                self.connect_dialog(dialog, &modal, window, cx)
             }
             _ => {
                 let dialog = self.surface(dialog, id, 420., 16., window, cx);

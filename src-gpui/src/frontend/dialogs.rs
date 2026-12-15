@@ -1,4 +1,5 @@
 use super::*;
+mod connect;
 mod file_lock;
 mod frame;
 mod hide_tray;
@@ -8,6 +9,7 @@ mod presence;
 mod process_actions;
 mod run_task;
 mod scrim;
+mod send_message;
 mod service_actions;
 mod toasts;
 
@@ -291,6 +293,18 @@ impl Desktop {
                 }),
                 Some((label("processes.user.signOut.action"), true)),
             ),
+            // The dialog's own buttons send (`send_message.rs`).
+            "sendMessage" => (
+                label("processes.user.message.action"),
+                tr!("processes.user.message.to", name = name),
+                None,
+            ),
+            // Its own buttons connect with the password (`connect.rs`).
+            "connect" => (
+                tr!("processes.user.connect.title", name = name),
+                tr!("processes.user.connect.body", user = text(&args, "user")),
+                None,
+            ),
             "closeConnection" => {
                 // The two ends as a failure's notice names them
                 // (`connections.close.failed`).
@@ -445,6 +459,8 @@ impl Desktop {
                     ));
                 }
                 ModalKind::Task => self.init_task_forms(&mut args, window, cx),
+                ModalKind::SendMessage => self.init_message_forms(&mut args, window, cx),
+                ModalKind::Connect => self.init_connect_form(window, cx),
                 ModalKind::Fonts => self.init_font_dialog(&mut args, window, cx),
                 ModalKind::Note => self.form(
                     "value",
@@ -533,6 +549,18 @@ impl Desktop {
         }
         if kind == "fonts"
             && let Some(input) = self.overlay.forms.get(appearance::FONT_SEARCH)
+        {
+            input.update(cx, |state, cx| state.focus(window, cx));
+        }
+        // The message itself is what the dialog is opened for.
+        if kind == "sendMessage"
+            && let Some(input) = self.overlay.forms.get("messageBody")
+        {
+            input.update(cx, |state, cx| state.focus(window, cx));
+        }
+        // So is the password to connect with.
+        if kind == "connect"
+            && let Some(input) = self.overlay.forms.get("connectPassword")
         {
             input.update(cx, |state, cx| state.focus(window, cx));
         }
@@ -716,6 +744,14 @@ impl Desktop {
             ModalKind::SignOut => {
                 self.close_overlay(window, cx);
                 self.sign_out_user(args.clone(), window, cx);
+                return;
+            }
+            ModalKind::SendMessage => {
+                self.send_message_from_dialog(window, cx);
+                return;
+            }
+            ModalKind::Connect => {
+                self.connect_from_dialog(window, cx);
                 return;
             }
             ModalKind::HideTray => {

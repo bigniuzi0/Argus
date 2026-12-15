@@ -368,10 +368,49 @@
     "disconnected": "已断开连接",
     "manage": "管理用户账户",
     "manageFailed": "无法打开控制面板的用户账户页面。",
+    "needsAdmin": "需要管理员权限",
+    "connect": {
+      "title": "连接 {name}",
+      "body": "输入 {user} 的密码以连接该会话。",
+      "passwordLabel": "密码",
+      "passwordPlaceholder": "账户密码",
+      "action": "连接",
+      "done": "已连接 {name}",
+      "denied": "没有权限连接 {name}，以管理员身份运行 Argus 后可重试。",
+      "gone": "{name} 已不在登录状态。",
+      "failed": "无法连接 {name}：{error}"
+    },
+    "disconnect": {
+      "action": "断开连接",
+      "done": "已断开 {name} 的连接",
+      "denied": "没有权限断开 {name} 的连接，以管理员身份运行 Argus 后可重试。",
+      "gone": "{name} 已不在登录状态。",
+      "failed": "无法断开 {name} 的连接：{error}"
+    },
+    "message": {
+      "action": "发送消息",
+      "to": "收件人：{name}",
+      "titleLabel": "标题",
+      "titleValue": "来自 Argus 的消息",
+      "bodyLabel": "消息",
+      "bodyPlaceholder": "输入要发送的消息",
+      "cancellable": "收件人可取消",
+      "send": "发送",
+      "empty": "消息不能为空。",
+      "answered": "{name} 的响应：{response}",
+      "timeout": "{name} 未在等待时间内回应。",
+      "denied": "没有权限向 {name} 发送消息，以管理员身份运行 Argus 后可重试。",
+      "gone": "{name} 已不在登录状态。",
+      "failed": "无法向 {name} 发送消息：{error}"
+    },
+    "answer": {
+      "ok": "确定",
+      "cancel": "取消"
+    },
     "signOut": {
       "action": "注销",
       "title": "注销 {name}？",
-      "body": "该用户运行的全部程序将被关闭，未保存的数据可能丢失。",
+      "body": "该会话中运行的全部程序将被关闭，未保存的数据可能丢失。",
       "bodyCurrent": "当前账户运行的全部程序将被关闭，Argus 也随之退出。未保存的数据可能丢失。",
       "needsAdmin": "需要管理员权限",
       "done": "已注销 {name}",
